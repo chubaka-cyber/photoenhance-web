@@ -10,12 +10,21 @@ import { getCSRFToken } from "@/lib/csrf";
 
 type ImageSize = { width: number; height: number };
 type Phase = "idle" | "ready" | "processing" | "done" | "error";
+type UpscaleOutput = { url: string; mimeType: string };
 
 const SCALE_OPTIONS = [2, 4, 6] as const;
 const MAX_CANVAS_DIMENSION = 16_384;
 const MAX_CANVAS_PIXELS = 64_000_000;
+const IMAGE_EXTENSION_BY_MIME_TYPE: Record<string, string> = {
+  "image/avif": ".avif",
+  "image/bmp": ".bmp",
+  "image/gif": ".gif",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
 
-async function createLocalUpscale(file: File, scale: number): Promise<string> {
+async function createLocalUpscale(file: File, scale: number): Promise<UpscaleOutput> {
   const url = URL.createObjectURL(file);
   const img = new Image();
 
@@ -57,13 +66,13 @@ async function createLocalUpscale(file: File, scale: number): Promise<string> {
       throw new Error("The browser could not create the upscaled image. Choose a lower scale.");
     }
 
-    return URL.createObjectURL(output);
+    return { url: URL.createObjectURL(output), mimeType: output.type };
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-async function requestUpscale(file: File, scale: number): Promise<string> {
+async function requestUpscale(file: File, scale: number): Promise<UpscaleOutput> {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("scale", String(scale));
@@ -103,7 +112,7 @@ async function requestUpscale(file: File, scale: number): Promise<string> {
     if (!image.naturalWidth || !image.naturalHeight) {
       throw new Error("The upscale service returned an unreadable image.");
     }
-    return outputUrl;
+    return { url: outputUrl, mimeType: output.type || contentType.split(";")[0] };
   } catch {
     URL.revokeObjectURL(outputUrl);
     throw new Error("The upscale service returned an unreadable image.");
@@ -116,6 +125,7 @@ export default function EnhanceTool() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [afterPreviewUrl, setAfterPreviewUrl] = useState<string | null>(null);
+  const [afterMimeType, setAfterMimeType] = useState<string | null>(null);
   const [imageSize, setImageSize] = useState<ImageSize | null>(null);
   const [scale, setScale] = useState<(typeof SCALE_OPTIONS)[number]>(4);
   const [progress, setProgress] = useState(0);
@@ -173,6 +183,7 @@ export default function EnhanceTool() {
     setErrorMessage("");
     setShowAlmostDone(false);
     setAfterPreviewUrl(null);
+    setAfterMimeType(null);
     setScale(4);
     track({ action: "upload", category: "enhance" });
     const img = new Image();
@@ -215,9 +226,12 @@ export default function EnhanceTool() {
     if (!file) return "photoenhance_x4";
     const extIndex = file.name.lastIndexOf(".");
     const base = extIndex > 0 ? file.name.slice(0, extIndex) : file.name;
-    const ext = extIndex > 0 ? file.name.slice(extIndex) : ".jpg";
+    const mimeType = afterMimeType?.split(";")[0].toLowerCase();
+    const ext =
+      (mimeType && IMAGE_EXTENSION_BY_MIME_TYPE[mimeType]) ||
+      (extIndex > 0 ? file.name.slice(extIndex) : ".jpg");
     return `${base}_x${scale}${ext}`;
-  }, [file, scale]);
+  }, [file, scale, afterMimeType]);
 
   const handleEnhance = useCallback(async () => {
     if (!file || !previewUrl) return;
@@ -227,9 +241,9 @@ export default function EnhanceTool() {
     setAdSeconds(4);
     setErrorMessage("");
     try {
-      let outputUrl: string;
+      let output: UpscaleOutput;
       try {
-        outputUrl = await requestUpscale(file, scale);
+        output = await requestUpscale(file, scale);
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "Unknown error";
         
@@ -245,9 +259,10 @@ export default function EnhanceTool() {
         }
         
         // Fallback to client-side upscaling
-        outputUrl = await createLocalUpscale(file, scale);
+        output = await createLocalUpscale(file, scale);
       }
-      setAfterPreviewUrl(outputUrl);
+      setAfterPreviewUrl(output.url);
+      setAfterMimeType(output.mimeType);
       setProgress(100);
       setPhase("done");
     } catch (error) {
@@ -263,6 +278,7 @@ export default function EnhanceTool() {
     setFile(null);
     setPreviewUrl(null);
     setAfterPreviewUrl(null);
+    setAfterMimeType(null);
     setImageSize(null);
     setScale(4);
     setProgress(0);
