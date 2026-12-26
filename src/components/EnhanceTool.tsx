@@ -64,12 +64,17 @@ async function requestUpscale(file: File, scale: number): Promise<string> {
     throw new Error(errorMessage);
   }
 
-  const data = (await response.json()) as { outputUrl?: string };
-  if (!data.outputUrl) {
-    throw new Error("No output returned");
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.startsWith("image/")) {
+    throw new Error("The upscale service did not return an image.");
   }
 
-  return data.outputUrl;
+  const output = await response.blob();
+  if (output.size === 0) {
+    throw new Error("The upscale service returned an empty image.");
+  }
+
+  return URL.createObjectURL(output);
 }
 
 export default function EnhanceTool() {

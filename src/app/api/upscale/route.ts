@@ -313,10 +313,29 @@ export async function POST(request: NextRequest) {
     const replicateUrl = await upscaleWithReplicate(base64, scale, file.type);
 
     if (replicateUrl) {
-      if (process.env.NODE_ENV === "development") {
-        console.log("[Upscale] Returning Replicate result");
+      const outputResponse = await fetch(replicateUrl, { cache: "no-store" });
+      const contentType = outputResponse.headers.get("content-type")?.split(";")[0];
+
+      if (!outputResponse.ok || !outputResponse.body || !contentType?.startsWith("image/")) {
+        if (process.env.NODE_ENV === "development") {
+          console.error("[Upscale] Failed to retrieve image output:", outputResponse.status);
+        }
+        return NextResponse.json(
+          { error: "Failed to retrieve the upscaled image." },
+          { status: 502 }
+        );
       }
-      return NextResponse.json({ outputUrl: replicateUrl, provider: "replicate" });
+
+      if (process.env.NODE_ENV === "development") {
+        console.log("[Upscale] Returning image output");
+      }
+      return new NextResponse(outputResponse.body, {
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
     }
 
     // No Replicate result - let client handle upscaling

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 
 type ResultsDisplayProps = {
@@ -20,20 +19,10 @@ export default function ResultsDisplay({
   onDownload,
   onReset,
 }: ResultsDisplayProps) {
-  const sliderRef = useRef<HTMLDivElement>(null);
-
-  const handleDownloadClick = () => {
-    onDownload();
-    // Auto-scroll to slider for better UX
-    setTimeout(() => {
-      sliderRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 100);
-  };
-
   return (
     <div className="space-y-6">
       {/* Before/After Slider */}
-      <div ref={sliderRef} className="rounded-2xl overflow-hidden border border-[var(--border)]">
+      <div className="rounded-2xl overflow-hidden border border-[var(--border)]">
         <BeforeAfterSlider
           beforeUrl={beforeUrl}
           afterUrl={afterUrl}
@@ -56,10 +45,11 @@ export default function ResultsDisplay({
         </div>
 
         {/* Download Button */}
-        <button
-          type="button"
-          onClick={handleDownloadClick}
-          className="w-full rounded-full bg-gradient-to-r from-green-600 to-green-500 px-6 py-3 font-semibold text-white shadow-lg shadow-green-500/20 transition-all duration-300 hover:shadow-green-500/40 hover:-translate-y-1"
+        <a
+          href={afterUrl}
+          download={downloadName}
+          onClick={onDownload}
+          className="block w-full rounded-full bg-gradient-to-r from-green-600 to-green-500 px-6 py-3 text-center font-semibold text-white shadow-lg shadow-green-500/20 transition-all duration-300 hover:shadow-green-500/40 hover:-translate-y-1"
         >
           <svg
             className="inline-block h-5 w-5 mr-2"
@@ -75,7 +65,7 @@ export default function ResultsDisplay({
             />
           </svg>
           Download {downloadName}
-        </button>
+        </a>
       </div>
 
       {/* Actions */}
