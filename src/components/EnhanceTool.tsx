@@ -12,34 +12,55 @@ type ImageSize = { width: number; height: number };
 type Phase = "idle" | "ready" | "processing" | "done" | "error";
 
 const SCALE_OPTIONS = [2, 4, 6] as const;
+const MAX_CANVAS_DIMENSION = 16_384;
+const MAX_CANVAS_PIXELS = 64_000_000;
 
 async function createLocalUpscale(file: File, scale: number): Promise<string> {
   const url = URL.createObjectURL(file);
   const img = new Image();
 
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error("Failed to load image"));
-    img.src = url;
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("Failed to load image"));
+      img.src = url;
+    });
 
-  const canvas = document.createElement("canvas");
-  canvas.width = img.width * scale;
-  canvas.height = img.height * scale;
+    const width = img.naturalWidth * scale;
+    const height = img.naturalHeight * scale;
+    if (
+      width > MAX_CANVAS_DIMENSION ||
+      height > MAX_CANVAS_DIMENSION ||
+      width * height > MAX_CANVAS_PIXELS
+    ) {
+      throw new Error("This image is too large for browser upscaling. Choose a lower scale.");
+    }
 
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Canvas context unavailable");
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.filter = "contrast(1.14) saturate(1.12)";
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const output = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", 0.93);
+    });
+    if (!output || output.size === 0) {
+      throw new Error("The browser could not create the upscaled image. Choose a lower scale.");
+    }
+
+    return URL.createObjectURL(output);
+  } finally {
     URL.revokeObjectURL(url);
-    throw new Error("Canvas context unavailable");
   }
-
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.filter = "contrast(1.14) saturate(1.12)";
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-  URL.revokeObjectURL(url);
-  return canvas.toDataURL("image/jpeg", 0.93);
 }
 
 async function requestUpscale(file: File, scale: number): Promise<string> {
@@ -74,7 +95,19 @@ async function requestUpscale(file: File, scale: number): Promise<string> {
     throw new Error("The upscale service returned an empty image.");
   }
 
-  return URL.createObjectURL(output);
+  const outputUrl = URL.createObjectURL(output);
+  try {
+    const image = new Image();
+    image.src = outputUrl;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) {
+      throw new Error("The upscale service returned an unreadable image.");
+    }
+    return outputUrl;
+  } catch {
+    URL.revokeObjectURL(outputUrl);
+    throw new Error("The upscale service returned an unreadable image.");
+  }
 }
 
 export default function EnhanceTool() {

@@ -19,7 +19,7 @@ export default forwardRef<HTMLDivElement, BeforeAfterSliderProps>(
     const [isDragging, setIsDragging] = useState(false);
     const [beforeLoaded, setBeforeLoaded] = useState(false);
     const [afterLoaded, setAfterLoaded] = useState(false);
-    const [loadError, setLoadError] = useState(false);
+    const [afterLoadError, setAfterLoadError] = useState(false);
     const loadTimeoutRef = useRef<any>(null);
 
     const handleImageLoad = (imageType: 'before' | 'after') => {
@@ -30,8 +30,15 @@ export default forwardRef<HTMLDivElement, BeforeAfterSliderProps>(
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     };
 
-    const handleImageError = () => {
-      setLoadError(true);
+    const handleImageError = (imageType: 'before' | 'after') => {
+      if (imageType === 'before') {
+        setBeforeLoaded(true);
+        console.error("Original image preview failed to load.");
+        return;
+      }
+
+      setAfterLoaded(true);
+      setAfterLoadError(true);
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     };
 
@@ -93,20 +100,6 @@ export default forwardRef<HTMLDivElement, BeforeAfterSliderProps>(
       }
     };
 
-    if (loadError) {
-      return (
-        <div
-          className="relative w-full bg-slate-300 dark:bg-slate-700 rounded-2xl flex items-center justify-center text-center p-6"
-          style={aspectRatio ? { aspectRatio } : { aspectRatio: "16/10" }}
-        >
-          <div className="text-sm text-slate-600 dark:text-slate-300">
-            <p className="font-semibold mb-2">Unable to load image</p>
-            <p className="text-xs">Please check your internet connection</p>
-          </div>
-        </div>
-      );
-    }
-
     return (
       <div
         ref={ref || containerRef}
@@ -138,9 +131,14 @@ export default forwardRef<HTMLDivElement, BeforeAfterSliderProps>(
           alt={`${alt} - Enhanced`}
           className="absolute inset-0 h-full w-full object-cover select-none pointer-events-none"
           onLoad={() => handleImageLoad('after')}
-          onError={handleImageError}
+          onError={() => handleImageError('after')}
           draggable={false}
         />
+        {afterLoadError && (
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-300 p-6 text-center text-sm text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+            Enhanced image could not be displayed. Please try processing it again.
+          </div>
+        )}
 
         {/* Before Image (Overlay) - the original version, clipped by position */}
         <img
@@ -152,7 +150,7 @@ export default forwardRef<HTMLDivElement, BeforeAfterSliderProps>(
             filter: "blur(12px)",
           }}
           onLoad={() => handleImageLoad('before')}
-          onError={handleImageError}
+          onError={() => handleImageError('before')}
           draggable={false}
         />
 
